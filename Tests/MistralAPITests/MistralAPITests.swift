@@ -1,6 +1,6 @@
+#if AsyncHTTPClient
 import Foundation
 import MistralAPI
-import MistralAPIAsyncHTTPClient
 import MistralAPITypes
 import OpenAPIAsyncHTTPClient
 import OpenAPIRuntime
@@ -80,3 +80,4 @@ struct MistralAPITests {
     }
 
 }
+#endif

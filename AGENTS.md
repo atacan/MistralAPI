@@ -3,10 +3,12 @@ The Python bootstrapper transforms `original_openapi.yaml`, applies
 `openapi-overlay.yaml`, and preserves editable scaffold files. Dependency source
 is available under `.build/checkouts/`.
 
-The package exposes `MistralAPITypes`, `MistralAPI`, `MistralAPIURLSession`, and
-`MistralAPIAsyncHTTPClient`. Keep transport imports and dependencies out of Types
-and core. Shared authentication lives under `Sources/MistralAPI/Authentication/`;
-never edit `Authentication/GeneratedSecurity/OperationSecurity.swift` manually.
+The package exposes `MistralAPITypes` and `MistralAPI`, with package traits
+`URLSession` (default) and `AsyncHTTPClient` (opt-in) gating transport dependencies
+and factories in `Sources/MistralAPI/`. Keep transport imports guarded by
+`#if URLSession` / `#if AsyncHTTPClient` and out of Types. Shared authentication
+lives under `Sources/MistralAPI/Authentication/`; never edit
+`Authentication/GeneratedSecurity/OperationSecurity.swift` manually.
 
 The generator configurations intentionally select only `audio.transcriptions`.
 Preserve their filters, the custom model identifiers and `createClient` helper,
@@ -17,7 +19,7 @@ Use exact scheme credentials: `ApiKey` for regular bearer authentication,
 `AdminApiKey` for administration, `DashboardUserContextAuth` for the dashboard
 `x-api-key` header. Multiple bearer schemes make `.bearer(...)` ambiguous.
 
-URLSession example (import `MistralAPI` and `MistralAPIURLSession`):
+URLSession example (default trait; import `MistralAPI`):
 
 ```swift
 let client = Client.urlSession(
@@ -26,7 +28,7 @@ let client = Client.urlSession(
 )
 ```
 
-AsyncHTTPClient example (import `MistralAPI` and `MistralAPIAsyncHTTPClient`):
+AsyncHTTPClient example (enable the `AsyncHTTPClient` trait; import `MistralAPI`):
 
 ```swift
 let client = Client.asyncHTTPClient(
