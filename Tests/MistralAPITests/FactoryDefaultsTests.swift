@@ -1,9 +1,8 @@
+#if URLSession || AsyncHTTPClient
 import Foundation
 import HTTPTypes
 import MistralAPI
-import MistralAPIAsyncHTTPClient
 import MistralAPITypes
-import MistralAPIURLSession
 import OpenAPIRuntime
 import Testing
 
@@ -27,27 +26,62 @@ private struct FixtureMiddleware: ClientMiddleware {
     }
 }
 
+private enum FactoryTransport: String, CaseIterable, Sendable {
+    #if URLSession
+    case urlSession
+    #endif
+    #if AsyncHTTPClient
+    case asyncHTTPClient
+    #endif
+
+    static var allCases: [FactoryTransport] {
+        var cases: [FactoryTransport] = []
+        #if URLSession
+        cases.append(.urlSession)
+        #endif
+        #if AsyncHTTPClient
+        cases.append(.asyncHTTPClient)
+        #endif
+        return cases
+    }
+
+    func makeClient(
+        serverURL: URL,
+        configuration: Configuration? = nil,
+        middlewares: [any ClientMiddleware] = []
+    ) -> Client {
+        switch self {
+        #if URLSession
+        case .urlSession:
+            if let configuration {
+                return Client.urlSession(serverURL: serverURL, configuration: configuration, middlewares: middlewares)
+            }
+            return Client.urlSession(serverURL: serverURL, middlewares: middlewares)
+        #endif
+        #if AsyncHTTPClient
+        case .asyncHTTPClient:
+            if let configuration {
+                return Client.asyncHTTPClient(serverURL: serverURL, configuration: configuration, middlewares: middlewares)
+            }
+            return Client.asyncHTTPClient(serverURL: serverURL, middlewares: middlewares)
+        #endif
+        }
+    }
+}
+
 struct FactoryDefaultsTests {
-    @Test(arguments: [false, true], [false, true])
-    func decodeFixtureThroughEitherFactory(useAsyncHTTPClient: Bool, overrideConfiguration: Bool) async throws {
+    @Test(arguments: FactoryTransport.allCases, [false, true])
+    fileprivate func decodeFixtureThroughEitherFactory(transport: FactoryTransport, overrideConfiguration: Bool) async throws {
         let serverURL = URL(string: "https://offline.invalid")!
         let fixture = FixtureMiddleware(expectedBoundary: overrideConfiguration ? "offline-boundary" : nil)
-        let client: Client
-        if overrideConfiguration {
-            let configuration = Configuration(
+        let configuration: Configuration? =
+            overrideConfiguration
+            ? Configuration(
                 dateTranscoder: .iso8601,
                 multipartBoundaryGenerator: ConstantMultipartBoundaryGenerator(boundary: "offline-boundary")
             )
-            client =
-                useAsyncHTTPClient
-                ? Client.asyncHTTPClient(serverURL: serverURL, configuration: configuration, middlewares: [fixture])
-                : Client.urlSession(serverURL: serverURL, configuration: configuration, middlewares: [fixture])
-        } else {
-            client =
-                useAsyncHTTPClient
-                ? Client.asyncHTTPClient(serverURL: serverURL, middlewares: [fixture])
-                : Client.urlSession(serverURL: serverURL, middlewares: [fixture])
-        }
+            : nil
+        let client = transport.makeClient(serverURL: serverURL, configuration: configuration, middlewares: [fixture])
         let response = try await client.audio_api_v1_transcriptions_post(
             body: .multipartForm([
                 .model(.init(payload: .init(body: HTTPBody("voxtral-mini-latest")))),
@@ -60,7 +94,10 @@ struct FactoryDefaultsTests {
         #expect(decoded.usage.total_tokens == 391)
     }
 
+    #if AsyncHTTPClient
     @Test func customHelperKeepsTimeoutOverride() throws {
         let _: Client = try createClient(apiKey: "offline-placeholder", timeout: .seconds(2))
     }
+    #endif
 }
+#endif
