@@ -21,20 +21,22 @@ package dependencies, then select the products your target imports:
 | Product | Contents |
 | --- | --- |
 | `MistralAPITypes` | Transcription models and operation inputs/outputs |
-| `MistralAPI` | Shared client, model identifiers, and authentication |
-| `MistralAPIURLSession` | `Client.urlSession(...)` factory for URLSession |
-| `MistralAPIAsyncHTTPClient` | `Client.asyncHTTPClient(...)` and `createClient(apiKey:timeout:)` |
+| `MistralAPI` | Shared client, model identifiers, authentication, and trait-gated transport factories |
 
-For example, depend on `MistralAPI` and `MistralAPIURLSession`. Add
-`MistralAPITypes` when importing models directly. Declare `OpenAPIRuntime` directly
-if your application imports it for multipart `HTTPBody` values.
+| Trait | Default | Contents |
+| --- | --- | --- |
+| `URLSession` | Yes | `Client.urlSession(...)` via `swift-openapi-urlsession` (no SwiftNIO dependency) |
+| `AsyncHTTPClient` | No | `Client.asyncHTTPClient(...)` and `createClient(apiKey:timeout:)` via `swift-openapi-async-http-client` (SwiftNIO) |
+
+Depend on `MistralAPI` (and `MistralAPITypes` when importing models directly). By default,
+only `URLSession` is enabled so Apple apps do not resolve or compile SwiftNIO. Declare
+`OpenAPIRuntime` directly if your application imports it for multipart `HTTPBody` values.
 
 ## Usage
 
 ```swift
 import Foundation
 import MistralAPI
-import MistralAPIURLSession
 
 let client = Client.urlSession(
     serverURL: URL(string: "https://api.mistral.ai")!,
@@ -42,12 +44,12 @@ let client = Client.urlSession(
 )
 ```
 
-For AsyncHTTPClient:
+For AsyncHTTPClient, enable the `AsyncHTTPClient` trait in your `Package.swift`
+(`.package(..., traits: ["AsyncHTTPClient"])` or `traits: [.defaults, "AsyncHTTPClient"]`):
 
 ```swift
 import Foundation
 import MistralAPI
-import MistralAPIAsyncHTTPClient
 
 let client = Client.asyncHTTPClient(
     serverURL: URL(string: "https://api.mistral.ai")!,
