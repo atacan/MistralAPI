@@ -1,8 +1,7 @@
+#if AsyncHTTPClient
 import Foundation
 import MistralAPI
-import MistralAPIAsyncHTTPClient
 import MistralAPITypes
-import MistralAPIURLSession
 import NIOCore
 import NIOHTTP1
 import NIOPosix
@@ -62,9 +61,24 @@ private final class StreamFixtureHandler: ChannelInboundHandler {
     }
 }
 
+private enum StreamTransport: String, CaseIterable, Sendable {
+    #if URLSession
+    case urlSession
+    #endif
+    case asyncHTTPClient
+
+    static var allCases: [StreamTransport] {
+        var cases: [StreamTransport] = [.asyncHTTPClient]
+        #if URLSession
+        cases.insert(.urlSession, at: 0)
+        #endif
+        return cases
+    }
+}
+
 struct StreamingTransportTests {
-    @Test(arguments: [false, true], [false, true])
-    func actualRequestPathAndStreamingEvents(useAsyncHTTPClient: Bool, explicitStreamPart: Bool) async throws {
+    @Test(arguments: StreamTransport.allCases, [false, true])
+    fileprivate func actualRequestPathAndStreamingEvents(transport: StreamTransport, explicitStreamPart: Bool) async throws {
         let url = try #require(Bundle.module.url(forResource: "synthetic-transcription-stream", withExtension: "sse"))
         let fixture = try String(contentsOf: url, encoding: .utf8)
         let group = MultiThreadedEventLoopGroup.singleton
@@ -85,10 +99,15 @@ struct StreamingTransportTests {
             sessionConfiguration.timeoutIntervalForResource = 5
             let session = URLSession(configuration: sessionConfiguration)
             defer { session.invalidateAndCancel() }
-            let client =
-                useAsyncHTTPClient
-                ? Client.asyncHTTPClient(serverURL: serverURL, authentication: .credentials(["ApiKey": .init("offline")]), transportConfiguration: .init(timeout: .seconds(5)))
-                : Client.urlSession(serverURL: serverURL, authentication: .credentials(["ApiKey": .init("offline")]), transportConfiguration: .init(session: session))
+            let client: Client
+            switch transport {
+            case .asyncHTTPClient:
+                client = Client.asyncHTTPClient(serverURL: serverURL, authentication: .credentials(["ApiKey": .init("offline")]), transportConfiguration: .init(timeout: .seconds(5)))
+            #if URLSession
+            case .urlSession:
+                client = Client.urlSession(serverURL: serverURL, authentication: .credentials(["ApiKey": .init("offline")]), transportConfiguration: .init(session: session))
+            #endif
+            }
             var parts: [Components.Schemas.AudioTranscriptionRequestStream] = [
                 .model(.init(payload: .init(body: HTTPBody("offline-fixture")))),
                 .file(.init(payload: .init(body: HTTPBody("synthetic audio")), filename: "audio.wav")),
@@ -124,3 +143,4 @@ struct StreamingTransportTests {
         }
     }
 }
+#endif
